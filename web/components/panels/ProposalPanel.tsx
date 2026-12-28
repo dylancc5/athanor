@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Panel, EmptyNote } from "@/components/ui/Panel";
 import { Button, Chip } from "@/components/ui/Bits";
-import { leadSentence, shortName } from "@/lib/format";
+import { leadSentence } from "@/lib/format";
+import { candidateLabels } from "@/lib/campaign-state";
 import { useCampaign } from "@/lib/store";
 
 function Section({
@@ -100,7 +101,7 @@ export function ProposalPanel() {
                 <span className="label">Leads</span>
                 {p.lead_candidate_ids.map((id) => (
                   <Chip key={id} color="#38bdf8" tone="outline">
-                    {shortName(state.candidates[id]?.name ?? id)}
+                    {(candidateLabels(state)[id] ?? id)}
                   </Chip>
                 ))}
               </div>

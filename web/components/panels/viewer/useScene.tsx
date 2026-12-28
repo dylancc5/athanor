@@ -159,6 +159,8 @@ export function useScene(frameIndex: number | null): SceneData {
             onSelect={selectCandidate}
           />
         ),
+        // Bounds measures the points, not the axis labels around them.
+        margin: 1.9,
         signature: `space:${Object.keys(points).length}:${flythrough ? "fly" : "orbit"}`,
         selfLit: true,
         drivesCamera: flythrough,

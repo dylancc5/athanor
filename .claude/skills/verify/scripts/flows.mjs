@@ -66,7 +66,7 @@ const FLOWS = {
     ]) {
       await tab.getByRole("tab", { name, exact: true }).click();
       await proof.waitFor();
-      await tab.waitForTimeout(700);
+      await tab.waitForTimeout(1800);
       const overlaps = await tab.evaluate(() => {
         const boxes = [...document.querySelectorAll("#reading > section")].map((s) => {
           const top = s.getBoundingClientRect().top;
