@@ -71,57 +71,24 @@ export function AgentLoop() {
   }, [events, cursor]);
 
   if (events.length === 0) return null;
-  const activeIdx = STAGES.findIndex((s) => s.id === active);
 
   return (
-    <ol
-      aria-label="Agent loop"
-      className="no-print flex flex-wrap items-stretch gap-1.5 border border-rule bg-panel px-3 py-2"
-    >
-      {STAGES.map((s, i) => {
+    <ol aria-label="Agents" className="flex flex-wrap items-center gap-x-6 gap-y-1">
+      {STAGES.map((s) => {
         const on = !completed && s.id === active;
-        const past = completed || i < activeIdx;
-        const color = STAGE_COLOR[s.id];
         return (
-          <li key={s.id} className="flex min-w-0 flex-1 items-center gap-1.5">
-            <div
-              aria-current={on ? "step" : undefined}
-              title={s.does}
-              className={`flex min-w-0 flex-1 items-center gap-2 rounded border px-2.5 py-1.5 transition-all duration-300 ${
-                on ? "bg-panel-2" : "border-transparent"
-              }`}
-              style={on ? { borderColor: `${color}99`, boxShadow: `0 0 18px -6px ${color}` } : undefined}
-            >
-              <span
-                className={`h-2 w-2 shrink-0 rounded-full ${on && playing ? "agent-pulse" : ""}`}
-                style={{
-                  background: on || past ? color : "transparent",
-                  border: `1px solid ${color}`,
-                  color,
-                  opacity: on || past ? 1 : 0.5,
-                }}
-              />
-              <span className="flex min-w-0 flex-col">
-                <span
-                  className="truncate text-[0.8125rem] font-medium leading-tight"
-                  style={{ color: on ? color : past ? "var(--color-ink)" : "var(--color-ink-faint)" }}
-                >
-                  {s.label}
-                </span>
-                <span className="hidden truncate text-[0.6875rem] leading-tight text-ink-faint lg:block">
-                  {s.does}
-                </span>
-              </span>
-            </div>
-            {i < STAGES.length - 1 ? (
-              <span aria-hidden className="shrink-0 text-ink-faint/50">
-                →
-              </span>
-            ) : (
-              <span aria-hidden className="shrink-0 text-ink-faint/50" title="and back to the strategist">
-                ↺
-              </span>
-            )}
+          <li
+            key={s.id}
+            aria-current={on ? "step" : undefined}
+            title={s.does}
+            className={`flex items-center gap-2 text-[0.8125rem] transition-colors ${on ? "text-ink" : "text-ink-faint"}`}
+          >
+            <span
+              aria-hidden
+              className={`h-2 w-2 rounded-full ${on && playing ? "agent-pulse" : ""}`}
+              style={{ background: STAGE_COLOR[s.id], color: STAGE_COLOR[s.id], opacity: on || completed ? 1 : 0.4 }}
+            />
+            {s.label}
           </li>
         );
       })}

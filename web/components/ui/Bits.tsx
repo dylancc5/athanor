@@ -27,7 +27,7 @@ export function Chip({
     <span
       title={title}
       style={style}
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-[0.1875rem] font-mono text-[0.6875rem] uppercase leading-none tracking-[0.08em] ${className}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-[0.1875rem] text-[0.75rem] leading-none ${className}`}
     >
       {children}
     </span>
@@ -51,7 +51,7 @@ export function Metric({
   tick?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 border-l border-rule pl-2.5" title={hint}>
+    <div className="flex min-w-0 flex-col gap-1.5" title={hint}>
       <span className="label truncate">{label}</span>
       <span
         // Re-keying on the value restarts the one-shot animation.
@@ -92,15 +92,17 @@ export function Button({
   disabled?: boolean;
   title?: string;
   size?: "sm" | "md";
-  tone?: "default" | "accent";
+  tone?: "default" | "accent" | "primary";
   className?: string;
 } & ButtonPassthrough) {
   const pad =
     size === "sm"
-      ? "px-2 py-[0.3125rem] text-[0.6875rem]"
-      : "px-2.5 py-1.5 text-[0.75rem]";
+      ? "px-2.5 py-1.5 text-[0.8125rem]"
+      : "px-3 py-2 text-[0.875rem]";
   const look = active
     ? "border-accent/60 bg-accent/15 text-accent"
+    : tone === "primary"
+      ? "border-accent bg-accent text-ground hover:bg-accent/85"
     : tone === "accent"
       ? "border-accent/50 bg-accent/10 text-accent hover:bg-accent/20"
       : "border-rule bg-panel-2 text-ink-dim hover:border-rule-bright hover:text-ink";
@@ -115,7 +117,7 @@ export function Button({
       onClick={onClick}
       {...pressed}
       {...rest}
-      className={`pressable shrink-0 whitespace-nowrap rounded border font-mono uppercase leading-none tracking-[0.08em] disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-45 ${pad} ${look} ${className}`}
+      className={`pressable shrink-0 whitespace-nowrap rounded border font-medium leading-none disabled:cursor-not-allowed disabled:opacity-45 ${pad} ${look} ${className}`}
     >
       {children}
     </button>
@@ -131,16 +133,16 @@ export function FlagDot({
   title: string;
 }) {
   const map = {
-    ood: { c: "#fbbf24", t: "OOD" },
-    proxy: { c: "#a78bfa", t: "PROXY" },
-    low: { c: "#f87171", t: "LOW" },
+    ood: { c: "#fbbf24", t: "Out of distribution" },
+    proxy: { c: "#a78bfa", t: "Proxy" },
+    low: { c: "#f87171", t: "Low confidence" },
   } as const;
   const { c, t } = map[kind];
   return (
     <span
       title={title}
       style={{ color: c, borderColor: `${c}66`, background: `${c}14` }}
-      className="inline-flex cursor-help items-center rounded border px-1 font-mono text-[0.6875rem] leading-[1.35] tracking-[0.06em]"
+      className="inline-flex cursor-help items-center rounded border px-1.5 text-[0.75rem] leading-[1.4]"
     >
       {t}
     </span>

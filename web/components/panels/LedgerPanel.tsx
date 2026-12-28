@@ -26,15 +26,13 @@ export function LedgerPanel() {
   return (
     <Panel
       id="panel-ledger"
-      title="Compute ledger"
-      eyebrow={ledger ? undefined : "provisional"}
-      bodyClassName="p-3"
+      title="Compute"
     >
       {state.candidateIds.length === 0 ? (
         <EmptyNote>Nothing has been spent yet.</EmptyNote>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-x-3 gap-y-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-3.5">
             <Metric
               label="Screened"
               tick
@@ -42,7 +40,7 @@ export function LedgerPanel() {
               hint="candidates generated across every round"
             />
             <Metric
-              label="Vetoed"
+              label="Rejected"
               tick
               value={<CountUp value={l.candidates_vetoed ?? 0} format={fmtNumber} />}
               hint="rejected by the skeptic before any compute was spent"
@@ -50,7 +48,7 @@ export function LedgerPanel() {
             <Metric
               label="Measurements"
               tick
-              value={<CountUp value={l.measurements ?? 0} format={fmtNumber} />}
+              value={<CountUp value={state.measurementLog.length} format={fmtNumber} />}
               hint="individual property values recorded"
             />
             <Metric
@@ -64,15 +62,17 @@ export function LedgerPanel() {
               value={fmtDuration(wall)}
               hint="end to end, as recorded in the event log"
             />
-            <Metric
-              label="Scorer time"
-              value={fmtDuration(ledger?.scorer_seconds ?? 0)}
-              hint="time inside the physics models"
-            />
+            {ledger?.scorer_seconds ? (
+              <Metric
+                label="Physics time"
+                value={fmtDuration(ledger.scorer_seconds)}
+                hint="time inside the physics models"
+              />
+            ) : null}
           </div>
 
           {dft > 0 ? (
-            <div className="rise-in border border-accent/25 bg-accent/5 px-3 py-2.5">
+            <div>
               <p className="text-[0.875rem] leading-relaxed text-ink">
                 The same screen with DFT would have cost an estimated{" "}
                 <span className="num text-accent">~<CountUp value={dft} format={fmtCpuHours} durationMs={1400} /> CPU-hours</span>.

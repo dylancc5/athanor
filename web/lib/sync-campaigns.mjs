@@ -8,6 +8,12 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 
+/**
+ * What the public site ships, in display order: the first one opens by default.
+ * Named explicitly so a local test recording can never reach the site.
+ */
+const PUBLISHED = ["mof-deep", "li-conductor"];
+
 const src = resolve(process.cwd(), "../campaigns");
 const dest = resolve(process.cwd(), "public/campaigns");
 
@@ -50,9 +56,7 @@ const isComplete = (logPath) => {
 
 // Decide what to ship BEFORE touching the destination. Wiping first and then
 // skipping would delete a good published campaign and replace it with nothing.
-const ready = readdirSync(src)
-  .sort()
-  .filter((name) => {
+const ready = PUBLISHED.filter((name) => {
     const log = resolve(src, name, "events.jsonl");
     if (!existsSync(log)) return false;
     if (!isComplete(log)) {
@@ -62,12 +66,12 @@ const ready = readdirSync(src)
     return true;
   });
 
-if (ready.length === 0) {
+if (ready.length < PUBLISHED.length) {
   const kept = existsSync(dest) ? readdirSync(dest).length : 0;
   console.log(
     kept
-      ? `no complete campaigns to sync; leaving the ${kept} already published untouched`
-      : "no complete campaigns to sync, and nothing is published yet",
+      ? `not every published campaign is here and complete; leaving the ${kept} already published untouched`
+      : "not every published campaign is here and complete, and nothing is published yet",
   );
   process.exit(kept ? 0 : 1);
 }

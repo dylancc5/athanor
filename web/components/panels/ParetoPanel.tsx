@@ -1,26 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { scaleLinear } from "d3-scale";
 import { Panel, EmptyNote } from "@/components/ui/Panel";
 import { Chip } from "@/components/ui/Bits";
+import { mixesSources } from "@/lib/findings";
 import { fmtValue } from "@/lib/format";
+import { H, M, W, paretoPlot } from "@/lib/pareto-plot";
 import { useCampaign } from "@/lib/store";
 import type { Objective } from "@/lib/contracts";
 
-const W = 520;
-const H = 310;
-const M = { top: 16, right: 18, bottom: 50, left: 66 };
-
-/** Rough advance of one label glyph at the label size, for collision tests. */
-const GLYPH = 6.4;
-const LABEL_H = 13;
-
-/** "Band gap (electrochemical window proxy)" does not fit a rotated axis. */
-function axisTitle(o: Objective): string {
+/** "Band gap (electrochemical window proxy)" is too long for an axis. */
+function axisTitle(o: Objective, unit: string): string {
   const short = o.label.replace(/\s*\([^)]*\)\s*$/, "");
-  const arrow = o.direction === "min" ? "↓ lower is better" : o.direction === "max" ? "↑ higher is better" : "target";
-  return `${short} (${o.unit}) · ${arrow}`;
+  const arrow = o.direction === "min" ? "lower is better" : o.direction === "max" ? "higher is better" : "target";
+  return `${short} (${unit}), ${arrow}`;
 }
 
 /**
@@ -51,101 +44,10 @@ export function ParetoPanel() {
     return { x, y, available };
   }, [spec, state.pareto, xKey, yKey]);
 
-  const plot = useMemo(() => {
-    const { x, y } = axes;
-    if (!x || !y) return null;
-    const rows = state.pareto
-      .map((p) => ({
-        id: p.candidate_id,
-        rank: p.rank,
-        score: p.scalar_score,
-        x: p.values[x.property],
-        y: p.values[y.property],
-      }))
-      .filter((r) => typeof r.x === "number" && typeof r.y === "number");
-    if (rows.length === 0) return null;
-
-    // Domains from the data, padded by 8% so points never sit on an axis.
-    const pad = (lo: number, hi: number): [number, number] => {
-      if (lo === hi) {
-        const d = Math.abs(lo) > 0 ? Math.abs(lo) * 0.15 : 1;
-        return [lo - d, hi + d];
-      }
-      const d = (hi - lo) * 0.08;
-      return [lo - d, hi + d];
-    };
-    const xs = rows.map((r) => r.x);
-    const ys = rows.map((r) => r.y);
-    const sx = scaleLinear()
-      .domain(pad(Math.min(...xs), Math.max(...xs)))
-      .range([M.left, W - M.right])
-      .nice();
-    const sy = scaleLinear()
-      .domain(pad(Math.min(...ys), Math.max(...ys)))
-      .range([H - M.bottom, M.top])
-      .nice();
-
-    // The backend's rank 0 is non-dominated across ALL objectives, which is
-    // not the same as non-dominated in the two being displayed — drawing that
-    // staircase would run the line through points the viewer can see are
-    // beaten on both axes. So recompute the frontier for these two axes.
-    const better = (a: number, b: number, dir: Objective["direction"]) =>
-      dir === "max" ? a > b : a < b;
-    const atLeast = (a: number, b: number, dir: Objective["direction"]) =>
-      dir === "max" ? a >= b : a <= b;
-    const dominated = (r: (typeof rows)[number]) =>
-      rows.some(
-        (o) =>
-          o !== r &&
-          atLeast(o.x, r.x, x.direction) &&
-          atLeast(o.y, r.y, y.direction) &&
-          (better(o.x, r.x, x.direction) || better(o.y, r.y, y.direction)),
-      );
-    const frontier = rows
-      .filter((r) => !dominated(r))
-      .sort((a, b) => (x.direction === "min" ? a.x - b.x : b.x - a.x));
-    const frontierIds = new Set(frontier.map((r) => r.id));
-
-    // Label placement. Every label used to sit to the right of its point, so
-    // two candidates with similar values printed on top of each other and a
-    // point near the right edge ran off the plot. Try four positions per point
-    // and take the first that stays inside and clear of labels already placed.
-    type Box = { x0: number; x1: number; y0: number; y1: number };
-    const placed: Box[] = [];
-    const hits = (b: Box) =>
-      placed.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
-    const labels: Record<string, { dx: number; dy: number; anchor: "start" | "end" }> = {};
-    const names: Record<string, string> = {};
-    for (const r of [...rows].sort((a, b) => Number(frontierIds.has(b.id)) - Number(frontierIds.has(a.id)))) {
-      const name = state.candidates[r.id]?.name ?? r.id;
-      names[r.id] = name;
-      const w = name.length * GLYPH;
-      const px = sx(r.x);
-      const py = sy(r.y);
-      const options: { dx: number; dy: number; anchor: "start" | "end" }[] = [
-        { dx: 9, dy: 0, anchor: "start" },
-        { dx: -9, dy: 0, anchor: "end" },
-        { dx: 7, dy: -11, anchor: "start" },
-        { dx: 7, dy: 12, anchor: "start" },
-        { dx: -7, dy: -11, anchor: "end" },
-        { dx: -7, dy: 12, anchor: "end" },
-      ];
-      const boxOf = (o: (typeof options)[number]): Box => {
-        const x0 = o.anchor === "start" ? px + o.dx : px + o.dx - w;
-        return { x0, x1: x0 + w, y0: py + o.dy - LABEL_H / 2, y1: py + o.dy + LABEL_H / 2 };
-      };
-      const inside = (b: Box) =>
-        b.x0 >= M.left + 2 && b.x1 <= W - 2 && b.y0 >= 2 && b.y1 <= H - M.bottom - 2;
-      const pick =
-        options.find((o) => inside(boxOf(o)) && !hits(boxOf(o))) ??
-        options.find((o) => inside(boxOf(o))) ??
-        options[0];
-      labels[r.id] = pick;
-      placed.push(boxOf(pick));
-    }
-
-    return { rows, sx, sy, frontier, frontierIds, x, y, labels, names };
-  }, [axes, state.pareto, state.candidates]);
+  const plot = useMemo(
+    () => (axes.x && axes.y ? paretoPlot(state, axes.x, axes.y) : null),
+    [axes, state],
+  );
 
   // candidates that were measured but never made it into a pareto update
   const unranked = useMemo(() => {
@@ -165,7 +67,7 @@ export function ParetoPanel() {
         value={current?.property ?? ""}
         onChange={(e) => set(e.target.value)}
         aria-label={`${which} axis`}
-        className="max-w-[11rem] truncate rounded border border-rule bg-panel-2 px-1.5 py-1 font-mono text-[0.6875rem] text-ink-dim hover:border-rule-bright"
+        className="max-w-[11rem] truncate rounded border border-rule bg-panel-2 px-1.5 py-1 text-[0.75rem] text-ink-dim hover:border-rule-bright"
       >
         {axes.available.map((o) => (
           <option key={o.property} value={o.property}>
@@ -178,13 +80,7 @@ export function ParetoPanel() {
   return (
     <Panel
       id="panel-pareto"
-      title="Pareto frontier"
-      eyebrow={
-        state.pareto.length > 0
-          ? `${state.pareto.filter((p) => p.rank === 0).length} on frontier`
-          : undefined
-      }
-      bodyClassName="p-2"
+      title="Trade-off between objectives"
     >
       {!plot ? (
         <EmptyNote>
@@ -192,7 +88,13 @@ export function ParetoPanel() {
           Nothing is ranked until the measurements exist.
         </EmptyNote>
       ) : (
-        <div className="flex h-full flex-col gap-2">
+        <div className="flex flex-col gap-2">
+          {mixesSources(state) ? (
+            <p className="max-w-[66ch] text-[0.8125rem] leading-relaxed text-ink-dim">
+              One axis is the model&apos;s and the other is published, so this ranking is not
+              established.
+            </p>
+          ) : null}
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full"
@@ -272,7 +174,7 @@ export function ParetoPanel() {
                   role="button"
                   tabIndex={0}
                   aria-pressed={isSel}
-                  aria-label={`${name}: ${plot.x.label} ${fmtValue(r.x, plot.x.unit)}, ${plot.y.label} ${fmtValue(r.y, plot.y.unit)}, ${on ? "on the frontier" : "dominated"}`}
+                  aria-label={`${name}: ${plot.x.label} ${fmtValue(r.x, plot.unitX)}, ${plot.y.label} ${fmtValue(r.y, plot.unitY)}, ${on ? "on the frontier" : "dominated"}`}
                   onClick={() => selectCandidate(isSel ? null : r.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -286,7 +188,7 @@ export function ParetoPanel() {
                   {/* a hit area a pointer can actually land on */}
                   <circle r="12" fill="transparent" />
                   <title>
-                    {`${name}\n${plot.x.label}: ${fmtValue(r.x, plot.x.unit)}\n${plot.y.label}: ${fmtValue(r.y, plot.y.unit)}\n${on ? "on this 2D frontier" : "dominated on these two axes"}\noverall rank ${r.rank} (all objectives) · score ${r.score.toFixed(3)}`}
+                    {`${name}\n${plot.x.label}: ${fmtValue(r.x, plot.unitX)}\n${plot.y.label}: ${fmtValue(r.y, plot.unitY)}\n${on ? "on this 2D frontier" : "dominated on these two axes"}\noverall rank ${r.rank} (all objectives) · score ${r.score.toFixed(3)}`}
                   </title>
                   <circle
                     className="pareto-ring"
@@ -330,23 +232,23 @@ export function ParetoPanel() {
               fontSize="11.5"
               fill="#aab6c6"
             >
-              {axisTitle(plot.x)}
+              {axisTitle(plot.x, plot.unitX)}
             </text>
             <text
-              transform={`translate(14,${(H - M.bottom + M.top) / 2}) rotate(-90)`}
-              textAnchor="middle"
+              x={0}
+              y={14}
               fontSize="11.5"
               fill="#aab6c6"
             >
-              {axisTitle(plot.y)}
+              {axisTitle(plot.y, plot.unitY)}
             </text>
           </svg>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-rule px-1 pt-2">
+          <div className="flex flex-wrap items-center gap-2 ">
             <Chip color="#38bdf8" title="non-dominated on the two axes shown">
-              frontier · these 2 axes
+              Best trade-offs
             </Chip>
-            <Chip color="#8291a6">dominated</Chip>
+            <Chip color="#8291a6">Beaten on both</Chip>
             {state.pareto.filter((p) => p.rank === 0).length !==
             plot.frontier.length ? (
               <span
@@ -365,7 +267,7 @@ export function ParetoPanel() {
                   .map((id) => state.candidates[id]?.name ?? id)
                   .join(", ")}
               >
-                {unranked.length} not ranked — missing an objective
+                {unranked.length} not ranked, missing an objective
               </span>
             ) : null}
             <div className="ml-auto flex flex-wrap items-center gap-1.5">

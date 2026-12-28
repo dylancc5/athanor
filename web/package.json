@@ -10,7 +10,8 @@
     "gen:types": "json2ts --input lib/contracts.schema.json --output lib/contracts.ts --unreachableDefinitions --no-format",
     "typecheck": "tsc --noEmit",
     "sync:campaigns": "node lib/sync-campaigns.mjs",
-    "prebuild": "node lib/sync-campaigns.mjs"
+    "prebuild": "node lib/sync-campaigns.mjs",
+    "test": "node lib/test-all.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.1.2",
@@ -32,9 +33,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "^0.176.0",
+    "axe-core": "^4.14.0",
     "eslint": "^9",
     "eslint-config-next": "^15.5.29",
     "json-schema-to-typescript": "^15.0.3",
+    "playwright": "^1.66.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

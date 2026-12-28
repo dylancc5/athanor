@@ -481,8 +481,8 @@ export function trajectoryFraming(
   const base = trajectoryBoundingSphere(frames, cell);
   if (options.energyPanel === false) return base;
 
-  const { top } = energyPanelLayout(base.center, base.radius);
-  // Grow the sphere just enough to contain the card's top edge, keeping the
+  const { top, width } = energyPanelLayout(base.center, base.radius);
+  // Grow the sphere just enough to contain the card's top corners, keeping the
   // structure itself inside it.
   const bottom = base.center[1] - base.radius;
   const center: [number, number, number] = [
@@ -491,7 +491,7 @@ export function trajectoryFraming(
     base.center[2],
   ];
   const halfHeight = (top - bottom) / 2;
-  return { center, radius: Math.max(base.radius, halfHeight) };
+  return { center, radius: Math.hypot(halfHeight, width * 0.58) };
 }
 
 /** Framing helper for a single structure, re-exported for symmetry. */

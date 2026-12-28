@@ -1,27 +1,26 @@
 "use client";
 
+import { useState } from "react";
 import { Panel, EmptyNote } from "@/components/ui/Panel";
 import { Button, Chip } from "@/components/ui/Bits";
+import { leadSentence, shortName } from "@/lib/format";
 import { useCampaign } from "@/lib/store";
 
 function Section({
   heading,
   items,
   ordered,
-  accent,
 }: {
   heading: string;
   items: string[];
   ordered?: boolean;
-  accent?: string;
 }) {
   if (items.length === 0) return null;
   const List = ordered ? "ol" : "ul";
   return (
     <section className="flex flex-col gap-1.5">
       <h2
-        className="label"
-        style={accent ? { color: accent } : undefined}
+        className="text-[0.9375rem] font-medium text-ink"
       >
         {heading}
       </h2>
@@ -42,6 +41,25 @@ function Section({
   );
 }
 
+/** The rest of the summary, folded on screen and always whole in print. */
+function Summary({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const rest = text.trim().slice(leadSentence(text).length).trim();
+  if (!rest) return null;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className={`text-[0.875rem] leading-relaxed text-ink-dim ${open ? "" : "line-clamp-3 print:line-clamp-none"}`}>
+        {rest}
+      </p>
+      {open || rest.length < 280 ? null : (
+        <button type="button" onClick={() => setOpen(true)} className="no-print text-[0.875rem] text-accent">
+          Full summary
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function ProposalPanel() {
   const state = useCampaign((s) => s.state);
   const p = state.proposal;
@@ -49,8 +67,7 @@ export function ProposalPanel() {
   return (
     <Panel
       id="panel-proposal"
-      title="Experimental proposal"
-      eyebrow={p ? "ready to run" : undefined}
+      title="Lab proposal"
       right={
         p ? (
           <Button
@@ -58,7 +75,7 @@ export function ProposalPanel() {
             onClick={() => window.print()}
             title="Print or save the proposal as a PDF"
           >
-            Download PDF
+            Print or save PDF
           </Button>
         ) : null
       }
@@ -71,18 +88,19 @@ export function ProposalPanel() {
           it wrong.
         </EmptyNote>
       ) : (
-        <article className="rise-in flex max-w-[78ch] flex-col gap-5 p-4">
+        <article className="rise-in flex max-w-[78ch] flex-col gap-6">
           <header className="flex flex-col gap-2 border-b border-rule pb-3">
-            <h1 className="text-[1.125rem] font-medium leading-snug tracking-tight text-ink">
+            <h3 className="text-[1.125rem] font-medium leading-snug tracking-tight text-ink">
               {p.title}
-            </h1>
-            <p className="text-[0.875rem] leading-relaxed text-ink-dim">{p.summary}</p>
+            </h3>
+            <p className="text-[0.9375rem] leading-relaxed text-ink">{leadSentence(p.summary)}</p>
+            <Summary text={p.summary} />
             {p.lead_candidate_ids.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="label">Leads</span>
                 {p.lead_candidate_ids.map((id) => (
                   <Chip key={id} color="#38bdf8" tone="outline">
-                    {state.candidates[id]?.name ?? id}
+                    {shortName(state.candidates[id]?.name ?? id)}
                   </Chip>
                 ))}
               </div>
@@ -99,30 +117,9 @@ export function ProposalPanel() {
           <Section
             heading="What would prove this wrong"
             items={p.falsification_criteria}
-            accent="#f87171"
           />
-          <Section heading="Caveats and limits" items={p.caveats} accent="#fbbf24" />
+          <Section heading="Caveats and limits" items={p.caveats} />
 
-          {state.heuristics.length > 0 ? (
-            <section className="flex flex-col gap-1.5 border-t border-rule pt-3">
-              <h2 className="label">Heuristics carried forward</h2>
-              <ul className="flex flex-col gap-1.5">
-                {state.heuristics.map((h) => (
-                  <li key={h.id} className="flex items-start gap-2">
-                    <Chip
-                      color={h.strength === "established" ? "#34d399" : "#94a3b8"}
-                      title={`learned from ${h.learned_from}`}
-                    >
-                      {h.strength}
-                    </Chip>
-                    <span className="text-[0.875rem] leading-relaxed text-ink-dim">
-                      {h.text}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
         </article>
       )}
     </Panel>

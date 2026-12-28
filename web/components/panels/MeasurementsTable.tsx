@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { Panel, EmptyNote } from "@/components/ui/Panel";
 import { Button, Chip, ConfidenceBar, FlagDot, Term } from "@/components/ui/Bits";
-import { fmtValue, titleCase } from "@/lib/format";
-import { measuredProperties, paretoRankMap } from "@/lib/campaign-state";
+import { mixesSources } from "@/lib/findings";
+import { fmtValue, prettyUnit, titleCase } from "@/lib/format";
+import { candidateLabels, measuredProperties, paretoRankMap, unitOf } from "@/lib/campaign-state";
 import { useCampaign } from "@/lib/store";
 
 export function MeasurementsTable() {
@@ -15,9 +16,9 @@ export function MeasurementsTable() {
   const properties = useMemo(() => measuredProperties(state), [state]);
   const ranks = useMemo(() => paretoRankMap(state), [state]);
   const labels = useMemo(() => {
-    const out: Record<string, { label: string; unit: string }> = {};
+    const out: Record<string, { label: string }> = {};
     for (const o of state.spec?.objectives ?? []) {
-      out[o.property] = { label: o.label, unit: o.unit };
+      out[o.property] = { label: o.label };
     }
     return out;
   }, [state.spec]);
@@ -25,52 +26,23 @@ export function MeasurementsTable() {
   const rows = state.candidateIds.filter((id) => state.measurements[id]);
   // Lead with the frontier; the rest is one click away.
   const [showAll, setShowAll] = useState(false);
-  const PREVIEW = 3;
+  const PREVIEW = 5;
   const ordered = [...rows].sort((a, b) => (ranks[a] ?? 99) - (ranks[b] ?? 99));
   const visible = showAll ? ordered : ordered.slice(0, PREVIEW);
-  // A property that is not a spec objective (energy per atom) has no label
-  // entry, so its unit comes from the first measurement that carries one.
-  const unitOf = (p: string) =>
-    labels[p]?.unit ??
-    rows.map((id) => state.measurements[id]?.[p]?.unit).find((u) => Boolean(u)) ??
-    "";
+  const unit = (p: string) => {
+    const u = unitOf(state, p);
+    return prettyUnit(u);
+  };
   const scoring = state.scoring.filter((s) => !s.done);
+  const names = useMemo(() => candidateLabels(state), [state]);
+  const mixed = useMemo(() => mixesSources(state), [state]);
   const vetoed = new Set(state.vetoedIds);
-
-  const flagCounts = useMemo(() => {
-    let ood = 0;
-    let proxy = 0;
-    for (const m of state.measurementLog) {
-      if (m.ood_flag) ood++;
-      if (m.is_proxy) proxy++;
-    }
-    return { ood, proxy };
-  }, [state.measurementLog]);
 
   return (
     <Panel
       id="panel-measurements"
       title="Measurements"
-      eyebrow={
-        state.measurementLog.length > 0
-          ? `${state.measurementLog.length} recorded`
-          : undefined
-      }
-      right={
-        <div className="flex items-center gap-1.5">
-          {flagCounts.ood > 0 ? (
-            <Chip color="#fbbf24" title="measurements the scorer flagged as out of its training distribution">
-              {flagCounts.ood} ood
-            </Chip>
-          ) : null}
-          {flagCounts.proxy > 0 ? (
-            <Chip color="#a78bfa" title="values standing in for a property the model cannot compute directly">
-              {flagCounts.proxy} proxy
-            </Chip>
-          ) : null}
-        </div>
-      }
-      bodyClassName=""
+      note={state.measurementLog.length > 0 ? `${state.measurementLog.length} recorded` : undefined}
     >
       {rows.length === 0 ? (
         <EmptyNote>
@@ -78,14 +50,14 @@ export function MeasurementsTable() {
           it is a proxy or an extrapolation.
         </EmptyNote>
       ) : (
-        <div className="overflow-x-auto">
+        <div role="region" aria-label="Measurements table" tabIndex={0} className="overflow-x-auto">
         <table className="w-full min-w-[34rem] border-collapse text-left">
           <caption className="sr-only">
             Measured properties per candidate, with confidence and honesty flags
           </caption>
-          <thead className="sticky top-0 z-10 bg-panel shadow-[0_1px_0_var(--color-rule)]">
+          <thead className="border-b border-rule">
             <tr>
-              <th scope="col" className="label px-3 py-2.5 align-bottom font-normal">
+              <th scope="col" className="label py-2.5 pr-4 align-bottom font-normal">
                 Candidate
               </th>
               {properties.map((p) => {
@@ -98,15 +70,15 @@ export function MeasurementsTable() {
                   <th
                     key={p}
                     scope="col"
-                    className="px-3 py-2.5 text-right align-bottom font-normal"
-                    title={unitOf(p) ? `${full} (${unitOf(p)})` : full}
+                    className="py-2.5 pr-4 text-right align-bottom font-normal"
+                    title={unit(p) ? `${full} (${unit(p)})` : full}
                   >
                     <span className="label block leading-tight">
                       <Term property={p}>{short}</Term>
                     </span>
-                    {unitOf(p) ? (
+                    {unit(p) ? (
                       <span className="num mt-1 block text-[0.6875rem] text-ink-faint">
-                        {unitOf(p)}
+                        {unit(p)}
                       </span>
                     ) : null}
                   </th>
@@ -128,26 +100,22 @@ export function MeasurementsTable() {
                     isSel ? "bg-accent/10" : "hover:bg-panel-2"
                   }`}
                 >
-                  <th scope="row" className="px-3 py-2.5 text-left align-top font-normal">
+                  <th scope="row" className="py-2.5 pr-4 text-left align-top font-normal">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         aria-pressed={isSel}
-                        title="Show this candidate in the viewer"
+                        title={[c?.provenance.external_id, c?.provenance.operation].filter(Boolean).join(": ")}
                         onClick={(e) => {
                           e.stopPropagation();
                           selectCandidate(isSel ? null : id);
                         }}
-                        className="num rounded-sm text-[0.875rem] text-ink underline-offset-4 hover:underline"
+                        className="num rounded-sm text-left text-[0.875rem] text-ink underline-offset-4 hover:underline"
                       >
-                        {c?.name ?? id}
+                        {names[id]}
                       </button>
-                      {rank === 0 ? <Chip color="#38bdf8">frontier</Chip> : null}
-                      {vetoed.has(id) ? <Chip color="#fbbf24">vetoed</Chip> : null}
-                    </div>
-                    <div className="num mt-1 text-[0.6875rem] text-ink-faint">
-                      {c?.provenance.external_id ?? id}
-                      {c?.provenance.operation ? ` · ${c.provenance.operation}` : ""}
+                      {rank === 0 && !mixed ? <Chip color="#38bdf8">Best trade-off</Chip> : null}
+                      {vetoed.has(id) ? <Chip color="#fbbf24">Rejected</Chip> : null}
                     </div>
                   </th>
                   {properties.map((p) => {
@@ -156,7 +124,7 @@ export function MeasurementsTable() {
                       return (
                         <td
                           key={p}
-                          className="num px-3 py-2.5 text-right align-top text-[0.8125rem] text-ink-faint"
+                          className="num py-2.5 pr-4 text-right align-top text-[0.8125rem] text-ink-faint"
                           title="not measured for this candidate"
                         >
                           —
@@ -175,7 +143,7 @@ export function MeasurementsTable() {
                       .filter(Boolean)
                       .join("\n");
                     return (
-                      <td key={p} className="px-3 py-2.5 text-right align-top" title={hover}>
+                      <td key={p} className="py-2.5 pr-4 text-right align-top" title={hover}>
                         <div className="num text-[0.875rem] text-ink">{fmtValue(m.value)}</div>
                         <div className="mt-1.5 flex items-center justify-end gap-1.5">
                           {m.ood_flag ? (
@@ -200,13 +168,13 @@ export function MeasurementsTable() {
             })}
             {scoring.map((s) => (
               <tr key={`scoring-${s.candidateId}`} className="border-b border-rule/60">
-                <td className="px-3 py-2.5">
+                <td className="py-2.5 pr-4">
                   <span className="num text-[0.875rem] text-ink-dim">
-                    {state.candidates[s.candidateId]?.name ?? s.candidateId}
+                    {names[s.candidateId] ?? s.candidateId}
                   </span>
                   <div className="label mt-1 text-accent">scoring · {s.scorer}…</div>
                 </td>
-                <td colSpan={properties.length} className="px-3 py-2.5">
+                <td colSpan={properties.length} className="py-2.5 pr-4">
                   <div className="h-0.5 w-full overflow-hidden rounded bg-rule">
                     <div className="slug h-full w-1/4 rounded bg-accent" />
                   </div>
@@ -218,7 +186,7 @@ export function MeasurementsTable() {
         {rows.length > PREVIEW ? (
           <div className="flex justify-center border-t border-rule/60 py-2">
             <Button size="sm" onClick={() => setShowAll(!showAll)}>
-              {showAll ? "Show top 3" : `Show all ${rows.length}`}
+              {showAll ? "Show fewer" : `Show all ${rows.length}`}
             </Button>
           </div>
         ) : null}

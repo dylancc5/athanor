@@ -9,9 +9,9 @@ import { useCampaign } from "@/lib/store";
 // Direction is not a verdict, so it gets an arrow rather than a color that
 // reads as good or bad.
 const DIRECTION_MARK: Record<string, string> = {
-  min: "↓ minimize",
-  max: "↑ maximize",
-  target: "◎ hit target",
+  min: "Minimize",
+  max: "Maximize",
+  target: "Hit target",
 };
 
 function SpecView() {
@@ -21,7 +21,7 @@ function SpecView() {
   const weighted = spec?.objectives.some((o) => (o.weight ?? 1) !== 1) ?? false;
   if (!spec) {
     return (
-      <div className="flex flex-col gap-2 p-3">
+      <div className="flex flex-col gap-2">
         <span className="label">Awaiting intake</span>
         <p className="text-[0.875rem] leading-relaxed text-ink-faint">
           The goal is parsed into objectives with units and directions, plus hard
@@ -32,7 +32,7 @@ function SpecView() {
   }
 
   return (
-    <div className="rise-in flex flex-col gap-3 p-3">
+    <div className="rise-in flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <h3 className="text-[0.9375rem] font-medium tracking-tight text-ink">
@@ -42,23 +42,22 @@ function SpecView() {
             {spec.domain.replace(/_/g, " ")}
           </Chip>
         </div>
-        <p className="text-[0.8125rem] leading-relaxed text-ink-dim">{spec.goal}</p>
       </div>
 
       <div className="flex flex-col gap-1.5">
         <span className="label">Objectives</span>
-        <ul className="flex flex-col divide-y divide-rule/70 border border-rule">
+        <ul className="flex flex-col divide-y divide-rule border-y border-rule">
           {spec.objectives.map((o) => (
             <li
               key={o.property}
-              className="flex items-center justify-between gap-3 px-2.5 py-2"
+              className="flex items-center justify-between gap-3 py-2.5"
             >
               <div className="flex min-w-0 flex-col gap-0.5">
                 <span className="text-[0.8125rem] leading-snug text-ink">
                   <Term property={o.property}>{o.label}</Term>
                 </span>
                 <span className="num break-all text-[0.6875rem] text-ink-faint">
-                  {o.property} · {o.unit}
+                  {o.unit}
                   {o.target !== null && o.target !== undefined
                     ? ` · target ${o.target}`
                     : ""}
@@ -131,7 +130,7 @@ function PublicDemoNotice() {
       <div className="flex flex-col gap-1.5">
         <span className="label text-accent">On running new campaigns</span>
         <p className="text-[0.875rem] leading-relaxed text-ink">
-          {"Sorry, I don't wanna use API costs :) — but here are three campaigns I already ran."}
+          {"Sorry, I don't wanna use API costs :) — but here are the campaigns I already ran."}
         </p>
         <p className="text-[0.8125rem] leading-relaxed text-ink-faint">
           Each one is a complete recorded event log, replayed here exactly as it
@@ -201,19 +200,17 @@ export function GoalPanel() {
     <Panel
       id="panel-goal"
       title="Research goal"
-      eyebrow={state.spec ? "spec locked" : "intake"}
       right={
         state.spec && !composing ? (
           <Button size="sm" onClick={() => setComposing(true)} title="Start a new campaign">
-            + New
+            New campaign
           </Button>
         ) : null
       }
-      bodyClassName=""
     >
       {notice ? <PublicDemoNotice /> : null}
       {showInput ? (
-      <div className="no-print flex flex-col gap-2 border-b border-rule p-3">
+      <div className="no-print flex flex-col gap-2 border-b border-rule pb-4">
         <label htmlFor="goal-input" className="label">
           Your goal, in one sentence
         </label>
@@ -237,8 +234,7 @@ export function GoalPanel() {
           <span id="goal-hint" className="text-[0.75rem] leading-snug text-ink-faint">
             {replayOnly ? (
               <>
-                Replay-only demo. Pick a recorded campaign above; new runs are switched
-                off here.
+                Replay-only demo. New runs are switched off here.
               </>
             ) : (
               <>

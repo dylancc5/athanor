@@ -2,8 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Bits";
-import { CHAPTERS, TOUR, chapterOf } from "@/lib/tour";
-import { useCampaign } from "@/lib/store";
+import { CHAPTERS, TOUR, beatTitle, chapterOf } from "@/lib/tour";
+import { type TabName, useCampaign } from "@/lib/store";
+
+/** Which tab holds each narrated panel. The viewer is always on screen. */
+const TAB_OF: Record<string, TabName> = {
+  "panel-goal": "run",
+  "panel-ledger": "run",
+  "panel-hypotheses": "hypotheses",
+  "panel-measurements": "evidence",
+  "panel-pareto": "evidence",
+  "panel-notebook": "notebook",
+  "panel-proposal": "proposal",
+};
 
 /**
  * Dims every panel except the one being narrated. Pass null to light them all.
@@ -48,6 +59,7 @@ export function TourOverlay() {
   const setTourCaption = useCampaign((s) => s.setTourCaption);
   const setTour = useCampaign((s) => s.setTour);
   const setView = useCampaign((s) => s.setView);
+  const setTab = useCampaign((s) => s.setTab);
   const pause = useCampaign((s) => s.pause);
   const play = useCampaign((s) => s.play);
 
@@ -98,13 +110,16 @@ export function TourOverlay() {
     if (!body) return;
 
     if (beat.view) setView(beat.view);
-    if (beat.focus) {
-      document
-        .getElementById(beat.focus)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    spotlight(beat.focus ?? null);
-    setTourCaption({ title: beat.title, body }, TOUR.indexOf(beat));
+    const focus = beat.focus ?? null;
+    if (focus && TAB_OF[focus]) setTab(TAB_OF[focus]);
+    // The tab's content mounts on the next render, so find the panel after it.
+    requestAnimationFrame(() => {
+      if (focus) {
+        document.getElementById(focus)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      spotlight(focus);
+    });
+    setTourCaption({ title: beatTitle(beat, event), body }, TOUR.indexOf(beat));
 
     // hold the replay for as long as the caption needs to be read
     pause();
@@ -127,7 +142,7 @@ export function TourOverlay() {
     // had just set and the tour would freeze on its first caption forever.
     // The timer is cleared when the tour stops and on unmount, below.
     // state is intentionally a dependency: beats can match on derived state
-  }, [tour, cursor, events, state, holding, pause, play, setTourCaption, setView]);
+  }, [tour, cursor, events, state, holding, pause, play, setTourCaption, setTab, setView]);
 
   // Stop any pending dwell when the tour is switched off, and on unmount.
   useEffect(() => {
@@ -160,22 +175,21 @@ export function TourOverlay() {
         key={caption.title}
         role="status"
         aria-live="polite"
-        className="rise-in pointer-events-auto w-full max-w-4xl border border-rule-bright bg-panel/95 shadow-[0_-8px_40px_rgba(0,0,0,0.55)] backdrop-blur"
+        className="rise-in pointer-events-auto w-full max-w-3xl border border-rule-bright bg-panel/95 shadow-[0_-8px_40px_rgba(0,0,0,0.55)] backdrop-blur"
       >
-        <div className="h-px w-full bg-gradient-to-r from-accent via-accent/40 to-transparent" />
         <div className="flex items-start gap-4 px-4 py-3">
           <div className="flex min-w-0 flex-col gap-1.5">
-            <ol aria-label="Story chapters" className="flex flex-wrap items-center gap-1">
+            <ol aria-label="Story chapters" className="hidden flex-wrap items-center gap-1 sm:flex">
               {CHAPTERS.map((c, i) => (
                 <li
                   key={c.title}
                   aria-current={i === chapter ? "step" : undefined}
-                  className={`flex items-center gap-1 text-[0.6875rem] transition-colors ${
-                    i === chapter ? "text-accent" : i < chapter ? "text-ink-dim" : "text-ink-faint/60"
+                  className={`flex items-center gap-1.5 text-[0.75rem] transition-colors ${
+                    i === chapter ? "text-accent" : i < chapter ? "text-ink-dim" : "text-ink-faint"
                   }`}
                 >
                   <span
-                    className={`num flex h-4 w-4 items-center justify-center rounded-full border text-[0.5625rem] ${
+                    className={`num flex h-4 w-4 items-center justify-center rounded-full border text-[0.625rem] ${
                       i === chapter
                         ? "border-accent bg-accent/20"
                         : i < chapter
@@ -194,12 +208,15 @@ export function TourOverlay() {
                 </li>
               ))}
             </ol>
-            <h3 className="text-[1.375rem] font-medium leading-snug tracking-tight text-ink">
+            <p className="text-[0.75rem] text-accent sm:hidden">
+              {CHAPTERS[chapter]?.title}, {chapter + 1} of {CHAPTERS.length}
+            </p>
+            <h3 className="text-[1.125rem] sm:text-[1.25rem] font-medium leading-snug tracking-tight text-ink">
               {caption.title}
             </h3>
-            <p className="text-[1rem] leading-[1.6] text-ink-dim">{caption.body}</p>
+            <p className="text-[0.9375rem] leading-relaxed text-ink-dim">{caption.body}</p>
           </div>
-          <div className="flex shrink-0 flex-col gap-1.5">
+          <div className="ml-auto flex shrink-0 flex-col gap-1.5 sm:flex-row">
             <Button
               size="sm"
               onClick={() => {

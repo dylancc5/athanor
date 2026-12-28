@@ -17,66 +17,21 @@ import {
 import {
   type CampaignSource,
   type CampaignSummary,
-  PublicDemoError,
   type StreamHandle,
   detectSource,
   staticSource,
 } from "@/lib/sources";
+import { nextStep } from "@/lib/pacing";
 import type { ViewName } from "@/lib/views";
 
-// --------------------------------------------------------------------------
-// Pacing
-// --------------------------------------------------------------------------
-
-/**
- * Recorded timestamps are the baseline, but a real campaign emits whole
- * bursts at one instant: in the fixture, the refuted verdict, all four
- * notebook chunks, the pareto update and the proposal share a single `t`.
- * Replaying strictly by `t` would flash the whole conclusion in one frame, so
- * each event type gets a floor on how fast it may go by, and long real gaps
- * get capped so a replay never stalls.
- */
-const MIN_GAP_MS: Record<string, number> = {
-  "campaign.started": 500,
-  "spec.created": 900,
-  "round.started": 650,
-  "hypothesis.proposed": 1100,
-  "notebook.delta": 520,
-  "candidates.generated": 800,
-  "skeptic.reviewed": 850,
-  "scoring.started": 260,
-  "measurement.recorded": 190,
-  "artifact.created": 120,
-  "embedding.updated": 400,
-  "pareto.updated": 700,
-  "analyst.verdict": 1800,
-  "controller.decision": 1100,
-  "ledger.updated": 600,
-  "proposal.created": 1400,
-  "campaign.completed": 700,
-  "campaign.error": 900,
-};
-
-const MAX_GAP_MS = 2600;
-
-export function gapMs(prev: Event | undefined, next: Event): number {
-  const floor = MIN_GAP_MS[next.body.type] ?? 300;
-  const recorded = prev ? Math.max(0, (next.t - prev.t) * 1000) : 0;
-  return Math.min(Math.max(recorded, floor), MAX_GAP_MS);
-}
+export const TABS = ["hypotheses", "evidence", "notebook", "proposal", "run"] as const;
+export type TabName = (typeof TABS)[number];
 
 // --------------------------------------------------------------------------
 // Store
 // --------------------------------------------------------------------------
 
 export type SourceStatus = "idle" | "detecting" | "ready" | "error";
-
-export interface TourStep {
-  /** index into the caption script */
-  index: number;
-  caption: string;
-  title: string;
-}
 
 interface CampaignStore {
   source: CampaignSource | null;
@@ -97,6 +52,9 @@ interface CampaignStore {
   /** follow the stream tail (live/API mode) */
   follow: boolean;
 
+  /** which section of the reading pane is open */
+  tab: TabName;
+  setTab: (tab: TabName) => void;
   view: ViewName;
   /** camera flythrough of the chemical-space cloud (agent F drives the camera) */
   flythrough: boolean;
@@ -169,16 +127,14 @@ export const useCampaign = create<CampaignStore>((set, get) => {
       }
       return;
     }
-    const next = events[cursor];
-    const prev = cursor > 0 ? events[cursor - 1] : undefined;
-    const delay = gapMs(prev, next) / Math.max(0.1, speed);
+    const step = nextStep(events, cursor);
     playTimer = setTimeout(() => {
       const s = get();
       if (!s.playing) return;
-      const c = Math.min(s.cursor + 1, s.events.length);
+      const c = Math.min(s.cursor + step.count, s.events.length);
       set({ cursor: c, state: stateAt(s.events, c, cache) });
       schedule();
-    }, delay);
+    }, step.delayMs / Math.max(0.1, speed));
   }
 
   return {
@@ -195,6 +151,7 @@ export const useCampaign = create<CampaignStore>((set, get) => {
     playing: false,
     speed: 1,
     follow: true,
+    tab: "hypotheses",
     view: "structure",
     flythrough: false,
     selectedCandidateId: null,
@@ -369,6 +326,10 @@ export const useCampaign = create<CampaignStore>((set, get) => {
       return true;
     },
 
+    setTab(tab) {
+      set({ tab });
+    },
+
     setView(view) {
       // flythrough only means anything in the chemical-space view
       set({ view, flythrough: view === "space" ? get().flythrough : false });
@@ -414,13 +375,9 @@ export const useCampaign = create<CampaignStore>((set, get) => {
       try {
         const { campaign_id } = await source.startCampaign(goal);
         await get().loadCampaign(campaign_id, { play: true, live: true });
-      } catch (err) {
-        if (err instanceof PublicDemoError) {
-          set({ publicDemoNotice: true });
-        } else {
-          // no API, 404 or HTML from a static host: same deliberate answer
-          set({ publicDemoNotice: true });
-        }
+      } catch {
+        // no backend, or one that refuses live runs: same deliberate answer
+        set({ publicDemoNotice: true });
       }
     },
 

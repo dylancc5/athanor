@@ -4,7 +4,7 @@
 # The repo has no test framework installed and we must not add one, so the
 # tests use node's built-in runner (`node:test`). They cover the pure modules
 # only — layout, triangulation, scaling — which is deliberate: the React/three
-# components are verified by rendering them (see __scratch__/Harness.tsx).
+# components are verified by rendering them (see .claude/skills/verify).
 #
 # Usage: sh components/three/abstract/__tests__/run-tests.sh   (from web/)
 set -e

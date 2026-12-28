@@ -3,14 +3,14 @@
  * renders every caption, so a beat that never fires — or interpolates an
  * empty string, "undefined" or "NaN" — fails here rather than on camera.
  *
- *   cd web && npx jiti lib/tour.test.ts
+ *   cd web && node lib/run-tests.mjs lib/tour.test.ts
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Event } from "./contracts";
 import { EMPTY_STATE, reduceEvent } from "./campaign-state";
-import { TOUR } from "./tour";
+import { CHAPTERS, TOUR, beatTitle, chapterOf } from "./tour";
 
 let failures = 0;
 
@@ -22,29 +22,16 @@ function check(name: string, ok: boolean, detail = "") {
   }
 }
 
-/** Discover the recorded campaigns rather than hardcoding ids — they get
- *  renamed and re-recorded, and a hardcoded id would silently stop testing. */
-function discoverCampaigns(): string[] {
-  for (const base of [
-    resolve(process.cwd(), "../campaigns"),
-    resolve(process.cwd(), "public/campaigns"),
-  ]) {
-    if (!existsSync(base)) continue;
-    const ids = readdirSync(base).filter((d) =>
-      existsSync(resolve(base, d, "events.jsonl")),
-    );
-    if (ids.length > 0) return ids.sort();
-  }
-  throw new Error("no recorded campaigns found");
+const PUBLISHED = resolve(process.cwd(), "public/campaigns");
+
+/** The campaigns that ship, read from the manifest so a rename cannot skip one. */
+function publishedCampaigns(): string[] {
+  const index = JSON.parse(readFileSync(resolve(PUBLISHED, "index.json"), "utf8"));
+  return index.campaigns.map((c: { id: string }) => c.id);
 }
 
 function loadLog(id: string): Event[] {
-  const path = [
-    resolve(process.cwd(), `../campaigns/${id}/events.jsonl`),
-    resolve(process.cwd(), `public/campaigns/${id}/events.jsonl`),
-  ].find((p) => existsSync(p));
-  if (!path) throw new Error(`fixture ${id} not found`);
-  return readFileSync(path, "utf8")
+  return readFileSync(resolve(PUBLISHED, id, "events.jsonl"), "utf8")
     .split("\n")
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l) as Event);
@@ -66,7 +53,7 @@ function run(id: string, expectAll: boolean) {
       if (!beat) break;
       fired.add(beat.id);
       const body = beat.body(state, event);
-      captions.push({ id: beat.id, title: beat.title, body });
+      captions.push({ id: beat.id, title: beatTitle(beat, event), body });
     }
   }
 
@@ -79,21 +66,28 @@ function run(id: string, expectAll: boolean) {
   }
 
   if (expectAll) {
-    const missing = TOUR.filter((b) => !fired.has(b.id)).map((b) => b.id);
+    const missing = TOUR.filter((b) => !fired.has(b.id))
+      // only a lithium campaign has a migration path to show
+      .filter((b) => b.id !== "neb" || Object.values(state.artifacts).some((a) => a.kind === "neb_path"))
+      .map((b) => b.id);
     check(
       "every beat fires on a complete campaign",
       missing.length === 0,
       missing.join(", "),
     );
+    const refuted = events.find((e) => e.body.type === "analyst.verdict");
+    const wasRefuted = refuted?.body.type === "analyst.verdict" && refuted.body.verdict === "REFUTED";
+    const verdict = captions.find((c) => c.id === "verdict");
     check(
-      "the verdict beat names the refutation",
-      captions.some((c) => c.id === "verdict" && /refut/i.test(c.body)),
+      "the verdict beat claims a refutation only when there was one",
+      /refut/i.test(verdict?.title ?? "") === wasRefuted,
+      verdict?.title,
     );
+    const chapters = captions.map((c) => chapterOf(c.id));
     check(
-      "beats fire in script order",
-      captions
-        .map((c) => TOUR.findIndex((b) => b.id === c.id))
-        .every((v, i, arr) => i === 0 || v > arr[i - 1]),
+      "chapters play in order",
+      chapters.every((c, i) => c >= 0 && (i === 0 || c >= chapters[i - 1])),
+      chapters.map((c) => CHAPTERS[c]?.title).join(" > "),
     );
   } else {
     check("a partial campaign still fires early beats", fired.size > 0, `${fired.size}`);
@@ -105,8 +99,8 @@ function run(id: string, expectAll: boolean) {
   }
 }
 
-const campaigns = discoverCampaigns();
-console.log(`discovered campaigns: ${campaigns.join(", ")}`);
+const campaigns = publishedCampaigns();
+console.log(`published campaigns: ${campaigns.join(", ")}`);
 for (const id of campaigns) {
   const events = loadLog(id);
   const complete = events.some((e) => e.body.type === "campaign.completed");

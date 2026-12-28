@@ -27,10 +27,10 @@ export interface ViewDef {
 
 export const VIEWS: ViewDef[] = [
   { name: "structure", label: "Structure", short: "Structure", blurb: "Relaxed unit cell, ball-and-stick" },
-  { name: "trajectory", label: "Migration path", short: "Path", blurb: "NEB hop or relaxation playback" },
-  { name: "void", label: "Void surface", short: "Void", blurb: "Accessible pore volume isosurface" },
+  { name: "trajectory", label: "Motion", short: "Motion", blurb: "Atoms moving, frame by frame" },
+  { name: "void", label: "Void surface", short: "Pores", blurb: "Accessible pore volume isosurface" },
   { name: "space", label: "Chemical space", short: "Space", blurb: "Every candidate as a point" },
-  { name: "pareto", label: "Pareto surface", short: "Pareto 3D", blurb: "The frontier as a surface" },
+  { name: "pareto", label: "Pareto surface", short: "Trade-off", blurb: "The frontier as a surface" },
   { name: "tree", label: "Hypothesis tree", short: "Tree", blurb: "Branches darken when refuted" },
 ];
 
@@ -139,6 +139,13 @@ export function artifactForView(
   return null;
 }
 
+/** A surface needs three axes, so the 3D trade-off view needs three of these. */
+export function scoredObjectives(state: CampaignState): string[] {
+  return (state.spec?.objectives ?? [])
+    .map((o) => o.property)
+    .filter((k) => state.pareto.some((p) => typeof p.values[k] === "number"));
+}
+
 export function viewAvailable(
   state: CampaignState,
   view: ViewName,
@@ -152,7 +159,7 @@ export function viewAvailable(
     case "space":
       return Object.keys(state.embedding).length > 0;
     case "pareto":
-      return state.pareto.length > 0;
+      return scoredObjectives(state).length >= 3;
     case "tree":
       return state.hypothesisIds.length > 0;
   }

@@ -5,14 +5,13 @@
 # process when imported together — and fairchem additionally needs its own
 # Python 3.11 + torch 2.4 pin. `make envs` builds all of them.
 
-.PHONY: help envs env-server env-mace env-xtb env-fairchem check test lint fixture clean-envs
+.PHONY: help envs env-server env-mace env-xtb env-fairchem check test lint clean-envs
 
 help:
 	@echo "make envs     - build the server env and every scorer env (slow: downloads torch)"
 	@echo "make check    - verify every env imports what it needs"
 	@echo "make test     - run the test suite"
 	@echo "make lint     - ruff"
-	@echo "make fixture  - regenerate campaigns/fixture from real calculations"
 
 envs: env-server env-mace env-xtb env-fairchem
 	@echo "\nall environments built. run 'make check' to verify."
@@ -52,9 +51,6 @@ test:
 
 lint:
 	uv run ruff check athanor/ scripts/
-
-fixture:
-	uv run python scripts/make_fixture.py
 
 clean-envs:
 	rm -rf envs/*/.venv .venv

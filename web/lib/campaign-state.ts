@@ -17,9 +17,11 @@ import type {
   Measurement,
   ParetoPoint,
   Proposal,
+  Objective,
   Spec,
   Veto,
 } from "@/lib/contracts";
+import { shortName } from "@/lib/format";
 
 export type Verdict = "SUPPORTED" | "REFUTED" | "INCONCLUSIVE";
 export type HypothesisStatus = "OPEN" | Verdict;
@@ -308,7 +310,7 @@ export function reduceEvent(state: CampaignState, event: Event): CampaignState {
     }
 
     case "pareto.updated":
-      return { ...base, pareto: body.points };
+      return { ...base, pareto: rankByValues(body.points, base.spec) };
 
     case "analyst.verdict": {
       const hyp = base.hypotheses[body.hypothesis_id];
@@ -524,15 +526,41 @@ export function measuredProperties(state: CampaignState): string[] {
   return dedupe([...fromSpec.filter((p) => seen.includes(p)), ...seen]);
 }
 
+/**
+ * Ranks a point behind the frontier when another point matches or beats it on
+ * every objective. A recorded rank can miss this on a tie, and would then call
+ * a candidate a best trade-off beside the chart that shows it beaten.
+ */
+export function rankByValues(points: ParetoPoint[], spec: Spec | null): ParetoPoint[] {
+  const objectives = (spec?.objectives ?? []).filter((o) => o.direction !== "target");
+  const cost = (p: ParetoPoint, o: Objective) =>
+    (o.direction === "max" ? -1 : 1) * (p.values[o.property] ?? NaN);
+  const beats = (a: ParetoPoint, b: ParetoPoint) =>
+    objectives.length > 0 &&
+    objectives.length === (spec?.objectives ?? []).length &&
+    objectives.every((o) => cost(a, o) <= cost(b, o)) &&
+    objectives.some((o) => cost(a, o) < cost(b, o));
+  return points.map((p) =>
+    p.rank === 0 && points.some((q) => beats(q, p)) ? { ...p, rank: 1 } : p,
+  );
+}
+
 export function paretoRankMap(state: CampaignState): Record<string, number> {
   const out: Record<string, number> = {};
   for (const p of state.pareto) out[p.candidate_id] = p.rank;
   return out;
 }
 
+/** Short names, with the database id added where two candidates share one. */
 export function candidateLabels(state: CampaignState): Record<string, string> {
+  const nameOf = (id: string) => state.candidates[id]?.name ?? id;
+  const names = state.candidateIds.map(nameOf);
   const out: Record<string, string> = {};
-  for (const id of state.candidateIds) out[id] = state.candidates[id]?.name ?? id;
+  for (const id of state.candidateIds) {
+    const repeated = names.filter((n) => n === nameOf(id)).length > 1;
+    const external = state.candidates[id]?.provenance.external_id;
+    out[id] = shortName(nameOf(id)) + (repeated && external ? ` (${external})` : "");
+  }
   return out;
 }
 
@@ -548,4 +576,16 @@ export function latestArtifactOfKind(
     return a;
   }
   return null;
+}
+
+/**
+ * The unit the numbers are actually in. A spec can ask for kJ/mol and a scorer
+ * answer in eV, so the spec's unit is only a fallback.
+ */
+export function unitOf(state: CampaignState, property: string): string {
+  return (
+    state.measurementLog.find((m) => m.property === property)?.unit ??
+    state.spec?.objectives.find((o) => o.property === property)?.unit ??
+    ""
+  );
 }

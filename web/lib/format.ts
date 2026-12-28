@@ -8,6 +8,7 @@ export function fmtValue(value: number, unit?: string): string {
   else if (abs >= 100) s = value.toFixed(1);
   else if (abs >= 1) s = value.toFixed(3);
   else s = value.toFixed(4);
+  s = s.replace(/-/g, "\u2212");
   return unit ? `${s} ${unit}` : s;
 }
 
@@ -56,9 +57,23 @@ export function fmtConstraint(
   return `${property} ${OP_TEXT[op] ?? op} ${v}`;
 }
 
+/** "co2_adsorption_energy" → "CO₂ adsorption energy" */
 export function titleCase(key: string): string {
-  return key
-    .split(/[_\s]+/)
-    .map((w) => (w.length > 3 ? w[0].toUpperCase() + w.slice(1) : w))
-    .join(" ");
+  const s = key.replace(/_/g, " ").replace(/\bco2\b/i, "CO₂");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const UNITS: Record<string, string> = { dimensionless: "", A: "Å", "m^2/g": "m²/g" };
+export const prettyUnit = (unit: string): string => UNITS[unit] ?? unit;
+
+/** "Al(F)(aromatic dicarboxylate) [cm503311x_alf400K]" → "Al(F) alf400K" */
+export function shortName(name: string): string {
+  const m = name.match(/^(.+?)\([^()]*\s[^()]*\)\s*\[(?:[^\]]*_)?([^\]_]+)\]$/);
+  return m ? `${m[1]} ${m[2]}` : name;
+}
+
+/** First sentence of a passage, without stopping at the point in "0.5". */
+export function leadSentence(text: string): string {
+  const m = text.trim().match(/^[\s\S]*?[.!?](?=\s+[A-Z(\u201c"]|$)/);
+  return (m ? m[0] : text).trim();
 }

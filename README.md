@@ -8,6 +8,8 @@ You describe the material you need in one sentence. ATHANOR turns it into a form
 specification, proposes falsifiable hypotheses, invents candidate structures, tests them
 against real physics, and hands back a synthesis route a lab could run.
 
+[![The replay site: ATHANOR checked its own physics model against published values and rejected the answer](docs/images/landing.png)](https://athanor-dylancc5-7738.vercel.app/)
+
 ---
 
 ## The problem
@@ -44,7 +46,7 @@ minutes.
 
 ## How it works
 
-**Four Claude agents, deliberately set against each other.**
+**Five Claude agents, deliberately set against each other.**
 
 | Agent | Job |
 | --- | --- |
@@ -54,11 +56,40 @@ minutes.
 | **Analyst** | Holds the hypothesis to the criterion written before any data existed |
 | **Controller** | Decides whether to continue, pivot, branch, or converge |
 
+```mermaid
+flowchart LR
+  goal([Goal in one sentence]) --> spec[Spec]
+  spec --> S[Strategist<br/>hypothesis + what would disprove it]
+  S --> G[Generator<br/>candidates]
+  G --> K{Skeptic}
+  K -- rejected --> G
+  K -- approved --> P[Physics models<br/>one isolated process each]
+  P --> A[Analyst<br/>verdict]
+  A --> C{Controller}
+  C -- next round --> S
+  C -- done --> lab([Lab proposal])
+  S & K & P & A & C -.-> log[(Event log)]
+  log -.-> site[Replay site]
+```
+
 **The physics is real.** Migration barriers come from climbing-image nudged elastic band
 calculations on **MACE**, a machine-learned interatomic potential trained on Materials Project
 data. Framework chemistry runs on **Meta's Open Catalyst** models. Molecular systems use
 **GFN2-xTB** semi-empirical quantum chemistry. Structures and convex-hull energies come from the
 **Materials Project**.
+
+## What the recorded runs found
+
+Two campaigns play on the [live site](https://athanor-dylancc5-7738.vercel.app/), from the first
+event to the last.
+
+| Campaign | Result |
+| --- | --- |
+| **Water-harvesting framework** | Run end to end by the agents: 34 model calls, 19m 56s on one machine. Its water-binding energies missed published DFT values by 0.10 and 0.28 eV, so it refused to use them. All three hypotheses ended **inconclusive**, and it closed with a lab plan for the missing data. |
+| **Solid-state lithium conductor** | The bet was that more stable crystals conduct lithium better. Across four known materials the link ran the other way: **refuted**. The physics is real; the agents' text in this run was scripted. |
+
+Every value on the site carries its source, its confidence, and a flag when it is a proxy or
+outside what the model was trained on.
 
 ## Why it generalizes
 
@@ -84,24 +115,23 @@ frontier labs ship a new physical AI model.
 
 ## Running it
 
-Requires [uv](https://docs.astral.sh/uv/), Node 20+, and an Anthropic API key.
+**Replay the recorded campaigns.** Needs Node 20+. No API key, no model weights.
 
 ```bash
-git clone https://github.com/dylancc5/athanor && cd athanor
-cp .env.example .env          # add ANTHROPIC_API_KEY and a free MP_API_KEY
-
-cd backend && uv sync && make envs    # one isolated env per physics engine
-uv run uvicorn athanor.api:app --port 8000
-
-cd ../web && npm install && npm run dev
+git clone https://github.com/dylancc5/athanor && cd athanor/web
+npm install && npm run dev            # http://localhost:3000
 ```
 
-Replaying a recorded campaign needs no API key and no model weights. Live campaigns spend real
-money and real compute, so they're off by default:
+**Run your own.** Also needs [uv](https://docs.astral.sh/uv/) and an Anthropic API key. Live
+campaigns spend real money and real compute, so they're off unless you set `ATHANOR_LIVE=1`.
 
 ```bash
+cp .env.example .env                  # add ANTHROPIC_API_KEY and a free MP_API_KEY
+cd backend && uv sync && make envs    # one isolated env per physics engine; downloads torch
 ATHANOR_LIVE=1 uv run uvicorn athanor.api:app --port 8000
 ```
+
+**Check a change.** `npm test` in `web/`, `make test` in `backend/`.
 
 Compute runs out-of-process, one environment per scorer — torch and tblite each link their own
 OpenMP runtime and abort when imported together — which has the side benefit that every

@@ -24,3 +24,7 @@ video/work/
 # explicitly with `git add -f campaigns/<name>`.
 campaigns/*/events.jsonl
 campaigns/*/artifacts/
+
+# scratch from browser checks
+.playwright-mcp/
+.verify/

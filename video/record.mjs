@@ -113,26 +113,26 @@ if (args.timing) {
   if (t.total) console.log(`  narration runs ${t.total.toFixed(0)}s`);
 }
 
-const watch = page.getByRole("button", { name: /watch it think/i }).first();
+const watch = page.getByRole("button", { name: /take the guided tour/i }).first();
 if (await watch.count()) {
   await watch.click();
-  console.log("  clicked 'Watch it think' — tour starting");
+  console.log("  clicked 'Take the guided tour' — tour starting");
 } else {
-  problems.push("'Watch it think' not found; falling back to ?tour=1");
+  problems.push("'Take the guided tour' not found; falling back to ?tour=1");
   await page.goto(`${target.href}&tour=1`, { waitUntil: "domcontentloaded" });
 }
 await page.waitForTimeout(800);
 
 // The recorded campaign spans its real wall-clock time, so replaying it at 1x
 // would run far longer than any narration. Drive the UI's own speed control.
-const speedLabel = args.speed === "1" ? null : `${args.speed}X`;
-if (speedLabel) {
-  const btn = page.getByRole("button", { name: new RegExp(`^${speedLabel}$`, "i") }).first();
-  if (await btn.count()) {
-    await btn.click();
-    console.log(`  replay speed set to ${speedLabel}`);
+if (args.speed !== "1") {
+  const btn = page.getByRole("button", { name: /replay speed/i });
+  const wanted = `Replay speed ${args.speed}×`;
+  for (let i = 0; i < 4 && (await btn.getAttribute("aria-label")) !== wanted; i++) await btn.click();
+  if ((await btn.getAttribute("aria-label")) === wanted) {
+    console.log(`  replay speed set to ${args.speed}×`);
   } else {
-    problems.push(`speed control ${speedLabel} not found; recording at 1x`);
+    problems.push(`speed ${args.speed}× is not offered; recording at 1×`);
   }
 }
 

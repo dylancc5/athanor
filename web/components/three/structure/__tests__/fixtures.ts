@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 // __tests__ -> structure -> three -> components -> web -> repo root
 export const REPO_ROOT = path.resolve(here, "..", "..", "..", "..", "..");
-export const CAMPAIGNS = path.join(REPO_ROOT, "campaigns");
+/** What ships. Local recordings can hold failed calculations. */
+export const CAMPAIGNS = path.join(REPO_ROOT, "web", "public", "campaigns");
 
 export interface CandidateFixture {
   id: string;

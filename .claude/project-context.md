@@ -65,3 +65,23 @@ per 3D view.
 - Vercel CLI is already authenticated as `dylancc5-7738`.
 - Screen recording uses Playwright (`video/record.mjs`) against the self-driving tour at `?tour=1`,
   not Claude in Chrome (which only produces GIFs).
+
+## Cleanup pass (2026-12-27)
+
+- **Audience:** recruiters and technical visitors. MOF opens first (Dylan's decision).
+- **`mof-deep` is the only published run the agents carried out** (34 model calls). `li-conductor` has real
+  physics but scripted agent text (0 model calls), and the site says so wherever that run appears.
+- **Never headline MOF's 5.74 kJ/mol.** The run's own proposal rejects it: the model placement missed the
+  DFT reference by 0.28 eV. The landing card leads with that check instead (`web/lib/findings.ts`).
+- **`PUBLISHED` in `web/lib/sync-campaigns.mjs` decides what ships.** Before it existed, a build would have
+  published `li-deep`, a local run with a failed 1,648,902 eV barrier.
+- **`campaigns/_archive/` stays.** It holds the real agent runs on lithium; all of their verdicts are inconclusive.
+- **Show the unit a value was measured in** (`unitOf`), not the spec's. The spec asks for kJ/mol where the
+  scorer answers in eV.
+- **UI:** two panes, one tabbed record beside one 3D viewer. Sentence case, no boxes inside boxes.
+- **Rank by the values on screen** (`rankByValues`). The recorded lithium ranks call LiAlCl4 unbeaten although
+  Li3PS4 ties it on stability with half the barrier.
+- **Barriers come from the measurement, never the path file.** Recorded `neb_path` payloads hold the
+  forward climb only.
+- Dylan approved the landing and dashboard direction, the MOF headline and the scripted note (2026-12-27).
+- Verify with `.claude/skills/verify`.

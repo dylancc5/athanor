@@ -45,59 +45,35 @@ performance, cost/manufacturability — those come from retrieval + heuristics.
 
 ---
 
-## Phase 1 — Parallel build 🔄 IN PROGRESS (6 agents, one directory each)
-- [ ] **A** — campaign loop, Claude agents (Strategist / Skeptic / Analyst / Controller / intake /
-      proposal), generator with information-gain selection, FastAPI + SSE + replay endpoints
-- [ ] **B** — atomistic scorer, MACE worker extensions, Materials Project layer with disk cache,
-      real OOD detector, scorer registry
-- [ ] **C** — xTB worker (molecular-crystal lattice energy), ODAC worker (adsorption energy),
-      pore geometry → void grid, RDKit + retrieval scorers
-- [ ] **D** — event reducer, app shell, hypothesis board with REFUTED state, live Pareto, streaming
-      lab notebook, measurements table, compute ledger, closing panel, timeline scrubber, tour mode
-- [ ] **E** — CIF parser, ball-and-stick, unit cells, coordination polyhedra, trajectory playback,
-      NEB ion-migration tube, void isosurface (marching cubes), adsorption sites
-- [ ] **F** — hypothesis tree with refuted branches going dark, 3D chemical-space flythrough,
-      Pareto frontier as a real surface
+## Phase 1: Parallel build ✅ DONE
+Campaign loop, agents, scorers, workers, pore geometry, replay UI and six 3D views.
 
-## Phase 2 — Campaigns
-- [ ] **HERO — solid-state Li conductor** · periodic crystal lattice · MACE-MP-0
-      objectives: migration barrier vs. electrochemical window vs. energy above hull
-- [ ] **MOF for atmospheric water harvesting** · porous framework · ODAC23 + MACE
-      objectives: water adsorption vs. regeneration-energy proxy vs. framework stability
-      (Yaghi lab @ Berkeley pioneered this — local credibility)
-- [ ] **Drug thermostability — cold-chain-free medicine** · molecular crystal · GFN2-xTB + RDKit
-      objectives: polymorph lattice-energy stability vs. solubility proxy vs. degradation proxy
-      stake: medicine that survives without refrigeration in hot, low-resource regions
-- [ ] Record all three as golden event logs; rehearse the domain-switch generality proof
+## Phase 2: Campaigns
+- [x] MOF water harvesting: recorded with live agents, opens first on the site
+- [x] Solid-state Li conductor: recorded, real physics, scripted agent text (disclosed on the site)
+- [ ] Drug thermostability: not recorded. Costs API money, so it needs Dylan's go-ahead
 
-## Phase 2.5 — Design iteration with Dylan 🚧 HARD GATE BEFORE FILMING
-Dylan wants a hands-on pass on taste/polish once the product is functionally complete.
-**Do not record any demo footage before this is done** — every visual change after filming
-invalidates the take, and the narration is cut to the footage.
-- [ ] Get the app running locally + deployed so Dylan can click through it himself
-- [ ] Walk him through each panel and all six 3D views; collect specific notes
-- [ ] Iterate on layout, type, color, density, motion until he signs off
-- [ ] Only then proceed to Phase 4
+## Phase 3: Ship
+- [x] Static replay build on Vercel
+- [x] README architecture diagram
+- [ ] Deploy the 2026-12-27 cleanup
 
-## Phase 3 — Ship
-- [ ] Static replay build → Vercel (CLI already authenticated as `dylancc5-7738`)
-- [ ] Verify the live URL in Chrome, console clean
-- [ ] README architecture diagram
+## Phase 4: Video
+- [x] Script, recorder, narration timing
+- [ ] Re-record: the site and tour have changed since the last take
 
-## Phase 4 — Video
-- [x] Script drafted → `video/script.md` (~3:50)
-- [x] Playwright recorder → `video/record.mjs` (drives `?tour=1`, 1080p, reports console errors)
-- [ ] Record the tour for all three campaigns
-- [ ] Remotion title cards + tech slide + captions
-- [ ] Teleprompter page for Dylan's take
-- [ ] Dylan records webcam → `video/input/dylan.mov`
-- [ ] Retime cuts to his delivery, add PIP, export YouTube-ready MP4
+## Cleanup pass (2026-12-27)
+- [x] Verify skill: six flows on both campaigns, screenshots, accessibility scan
+- [x] Remove unused files; untrack `.playwright-mcp/`
+- [x] New landing card, dashboard and tour
+- [x] README
+- [x] `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, linked from `CLAUDE.md`
 
 ---
 
 ## Decisions
 - Name → ATHANOR
-- Hero campaign → solid-state Li conductor
+- Opening campaign → MOF water harvesting (2026-12-27; was solid-state Li conductor)
 - Campaign count → 3, chosen as distinct visual archetypes
 - **Campaign 3 → molecular-crystal polymorph stability. NO proteins, docking, or binding affinity;
   Boltz-2 dropped entirely.**
@@ -110,5 +86,13 @@ invalidates the take, and the narration is cut to the footage.
   MACE-OMAT-0 / MACE-OFF23 (academic-only licensing)
 - Reserve archetypes: twisted 2D bilayer moiré, rare-earth-free magnets, Mars regolith ISRU
 
-## Review
-_(fill in when done)_
+## Review (2026-12-27)
+Problems the cleanup found and fixed, beyond looks:
+- The MOF replay took about 58 minutes at 1×; it now takes about 96 seconds.
+- A build would have published a failed local run. `PUBLISHED` now decides what ships.
+- The tour said "refuted" on an inconclusive run.
+- eV values were labelled kJ/mol.
+- LiAlCl4 was marked a best trade-off while Li3PS4 matched or beat it on both objectives.
+- The 3D view showed a forward-only barrier (0.200 eV) where the measurement is 0.282 eV.
+
+The recorded logs are unchanged. The last two are still in them, and the site corrects for both.

@@ -30,7 +30,8 @@ export function VerdictMoment() {
     const done = hypothesisList(state).filter((h) => h.status !== "OPEN");
     const grew = done.length > decided.current;
     decided.current = done.length;
-    if (!grew || !(playing || tour)) return;
+    // the tour's own caption announces the verdict
+    if (!grew || !playing || tour) return;
     const h = done.at(-1)!;
     setShown({ status: h.status, statement: h.hypothesis.statement });
     const t = setTimeout(() => setShown(null), 4500);
@@ -50,13 +51,13 @@ export function VerdictMoment() {
         style={{ borderColor: `${color}88`, boxShadow: `0 0 80px -20px ${color}` }}
       >
         <div
-          className="font-mono text-[2.25rem] font-medium leading-none tracking-[0.2em] sm:text-[3rem]"
+          className="text-[2rem] font-medium leading-none tracking-tight sm:text-[2.5rem]"
           style={{ color }}
         >
-          {VERDICT_LABEL[shown.status].toUpperCase()}
+          {VERDICT_LABEL[shown.status]}
         </div>
         <p className="mt-3 text-[1.125rem] font-medium text-ink">{HEADLINE[shown.status]}</p>
-        <p className="mx-auto mt-1.5 max-w-2xl text-[0.875rem] leading-relaxed text-ink-dim">
+        <p className="mx-auto mt-1.5 max-w-2xl text-[0.875rem] leading-relaxed line-clamp-3 text-ink-dim">
           “{shown.statement}”
         </p>
       </div>

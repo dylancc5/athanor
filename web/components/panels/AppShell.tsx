@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { AgentLoop } from "@/components/panels/AgentLoop";
 import { GoalPanel } from "@/components/panels/GoalPanel";
 import { Hero } from "@/components/panels/Hero";
 import { HypothesisBoard } from "@/components/panels/HypothesisBoard";
@@ -11,13 +10,17 @@ import { LedgerPanel } from "@/components/panels/LedgerPanel";
 import { MeasurementsTable } from "@/components/panels/MeasurementsTable";
 import { Notebook } from "@/components/panels/Notebook";
 import { ParetoPanel } from "@/components/panels/ParetoPanel";
+import { ReferenceCheck } from "@/components/panels/ReferenceCheck";
 import { ProposalPanel } from "@/components/panels/ProposalPanel";
 import { Timeline } from "@/components/panels/Timeline";
 import { TourOverlay } from "@/components/panels/TourOverlay";
 import { VerdictMoment } from "@/components/panels/VerdictMoment";
 import { Button } from "@/components/ui/Bits";
+import { Splash } from "@/components/ui/Splash";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
-import { disposeCampaignStore, useCampaign } from "@/lib/store";
+import { stateAt } from "@/lib/campaign-state";
+import { isScripted } from "@/lib/findings";
+import { TABS, type TabName, disposeCampaignStore, useCampaign } from "@/lib/store";
 import { isViewName } from "@/lib/views";
 
 // WebGL cannot render on the server, and a Canvas in the prerender would
@@ -26,83 +29,47 @@ const Viewer = dynamic(
   () => import("@/components/panels/viewer/Viewer").then((m) => m.Viewer),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex min-h-0 flex-col border border-rule bg-panel">
-        <div className="border-b border-rule px-3 py-2">
-          <h2 className="text-[0.875rem] font-medium text-ink">Viewer</h2>
-        </div>
-        <div className="flex flex-1 items-center justify-center">
-          <span className="label">initializing renderer…</span>
-        </div>
-      </div>
-    ),
+    loading: () => <p className="p-6 text-[0.875rem] text-ink-faint">Loading the 3D view…</p>,
   },
 );
 
 function Header() {
-  const state = useCampaign((s) => s.state);
   const campaigns = useCampaign((s) => s.campaigns);
   const campaignId = useCampaign((s) => s.campaignId);
   const loadCampaign = useCampaign((s) => s.loadCampaign);
-  const source = useCampaign((s) => s.source);
-  const sourceStatus = useCampaign((s) => s.sourceStatus);
-  const playing = useCampaign((s) => s.playing);
+  const live = useCampaign((s) => s.source?.kind === "api");
   const tour = useCampaign((s) => s.tour);
   const setTour = useCampaign((s) => s.setTour);
+  const setIntro = useCampaign((s) => s.setIntro);
   const restart = useCampaign((s) => s.restart);
 
-  // Two campaigns can share a spec title; fall back to the id so the picker
-  // never shows two identical options.
-  const titleCounts = new Map<string, number>();
-  for (const c of campaigns) titleCounts.set(c.title, (titleCounts.get(c.title) ?? 0) + 1);
-
-  const live = source?.kind === "api";
-  const statusText =
-    sourceStatus === "detecting" ? "connecting…" : (source?.label ?? "offline");
-
   return (
-    <header className="no-print flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-rule bg-panel px-4 py-2.5">
-      <div className="flex min-w-0 items-baseline gap-3">
-        <h1 className="font-mono text-[1rem] font-medium tracking-[0.24em] text-ink">
+    <header className="no-print flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-rule px-4 py-3 sm:px-6">
+      <h1>
+        <button
+          type="button"
+          onClick={() => setIntro(true)}
+          title="Back to the result"
+          className="font-mono text-[1rem] tracking-[0.24em] text-ink"
+        >
           ATHANOR
-        </h1>
-        <span className="hidden text-[0.8125rem] text-ink-faint sm:inline">
-          autonomous research campaigns
-        </span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        {/* The picker is navigation, not a call to action, so it looks like a
-            select. The chosen title appears here and nowhere else in the header. */}
-        {campaigns.length > 0 ? (
-          <label className="flex items-center gap-2">
-            <span className="text-[0.8125rem] text-ink-faint">Campaign</span>
-            <span className="relative">
-              <select
-                value={campaignId ?? ""}
-                onChange={(e) => void loadCampaign(e.target.value, { play: true })}
-                title={campaigns.find((c) => c.id === campaignId)?.goal}
-                className="appearance-none rounded border border-rule bg-panel-2 py-1 pr-7 pl-2 text-[0.8125rem] text-ink transition-colors hover:border-rule-bright focus-visible:border-accent/60"
-              >
-                {campaignId === null ? (
-                  <option value="">{state.spec?.title ?? "—"}</option>
-                ) : null}
-                {campaigns.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {(titleCounts.get(c.title) ?? 0) > 1 ? `${c.title} · ${c.id}` : c.title}
-                  </option>
-                ))}
-              </select>
-              <span
-                aria-hidden
-                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[0.625rem] text-ink-faint"
-              >
-                ▾
-              </span>
-            </span>
-          </label>
-        ) : null}
-        <div aria-hidden className="mx-1 h-4 w-px bg-rule" />
+        </button>
+      </h1>
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        {live ? <span className="label">Connected to a live backend</span> : null}
+        <select
+          aria-label="Campaign"
+          value={campaignId ?? ""}
+          onChange={(e) => void loadCampaign(e.target.value, { play: true })}
+          className="min-w-0 rounded border border-rule bg-panel px-2.5 py-1.5 text-[0.8125rem] text-ink hover:border-rule-bright"
+        >
+          {campaigns.some((c) => c.id === campaignId) ? null : <option value={campaignId ?? ""}>New campaign</option>}
+          {campaigns.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.title}
+            </option>
+          ))}
+        </select>
         <Button
           size="sm"
           active={tour}
@@ -110,33 +77,97 @@ function Header() {
             setTour(!tour);
             if (!tour) restart();
           }}
-          title="Drive the campaign with explanatory captions"
         >
-          Tour
+          Guided tour
         </Button>
-        <span
-          className="label ml-1.5 inline-flex items-center gap-1.5"
-          title={
-            live
-              ? "connected to the ATHANOR backend"
-              : "replaying recorded campaigns from static files — no backend required"
-          }
-        >
-          <span
-            aria-hidden
-            className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
-              sourceStatus === "detecting"
-                ? "bg-inconclusive"
-                : live
-                  ? "bg-supported"
-                  : "bg-accent"
-            } ${playing ? "pulse-ring" : ""}`}
-            style={{ color: live ? "var(--color-supported)" : "var(--color-accent)" }}
-          />
-          {statusText}
-        </span>
       </div>
     </header>
+  );
+}
+
+const TAB_LABEL: Record<TabName, string> = {
+  hypotheses: "Hypotheses",
+  evidence: "Evidence",
+  notebook: "Notebook",
+  proposal: "Lab proposal",
+  run: "Run details",
+};
+
+function ReadingPane() {
+  const tab = useCampaign((s) => s.tab);
+  const setTab = useCampaign((s) => s.setTab);
+  const goal = useCampaign((s) => s.state.goal);
+  const events = useCampaign((s) => s.events);
+  const scripted = useMemo(() => isScripted(stateAt(events, events.length)), [events]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const next = TABS[(TABS.indexOf(tab) + step + TABS.length) % TABS.length];
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-rule">
+      <div className="no-print flex flex-col gap-1 px-4 pt-5 pb-4 sm:px-6">
+        <p className="max-w-[60ch] text-[1.0625rem] leading-snug text-ink">
+          {goal ?? "The campaign starts with a goal in one sentence."}
+        </p>
+        {scripted ? (
+          <p className="label">The agents&apos; text in this run was scripted. The physics is real.</p>
+        ) : null}
+      </div>
+      <div
+        role="tablist"
+        aria-label="Campaign record"
+        onKeyDown={onKeyDown}
+        className="no-print flex shrink-0 gap-5 overflow-x-auto border-b border-rule px-4 sm:px-6"
+      >
+        {TABS.map((t) => (
+          <button
+            key={t}
+            id={`tab-${t}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            aria-controls="reading"
+            tabIndex={tab === t ? 0 : -1}
+            onClick={() => setTab(t)}
+            className={`-mb-px shrink-0 border-b-2 pb-2.5 text-[0.875rem] transition-colors ${
+              tab === t ? "border-accent text-ink" : "border-transparent text-ink-faint hover:text-ink"
+            }`}
+          >
+            {TAB_LABEL[t]}
+          </button>
+        ))}
+      </div>
+      <div
+        id="reading"
+        role="tabpanel"
+        aria-labelledby={`tab-${tab}`}
+        tabIndex={0}
+        className="flex min-h-0 flex-1 flex-col gap-10 px-4 py-5 sm:px-6 lg:overflow-y-auto"
+      >
+        {tab === "hypotheses" ? <HypothesisBoard /> : null}
+        {tab === "evidence" ? (
+          <>
+            <ReferenceCheck />
+            <MeasurementsTable />
+            <ParetoPanel />
+          </>
+        ) : null}
+        {tab === "notebook" ? <Notebook /> : null}
+        {tab === "proposal" ? <ProposalPanel /> : null}
+        {tab === "run" ? (
+          <>
+            <GoalPanel />
+            <LedgerPanel />
+          </>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -155,6 +186,8 @@ function useTransportKeys() {
         return;
       }
       const onControl = tag === "BUTTON" || tag === "A" || el?.getAttribute("role") === "button";
+      // arrows move between tabs while one has focus
+      if (el?.getAttribute("role") === "tab" && e.key.startsWith("Arrow")) return;
       const s = useCampaign.getState();
       if (s.events.length === 0) return;
 
@@ -181,7 +214,7 @@ function useTransportKeys() {
 }
 
 /**
- * Reads `?campaign=&seq=&view=&tour=1&intro=0` once, then keeps the URL in step.
+ * Reads `?campaign=&seq=&tab=&view=&tour=1&intro=0` once, then keeps the URL in step.
  * A plain visit lands on the results card with the dashboard parked at the end
  * of the log behind it; a deep link to a moment or the tour skips the card.
  */
@@ -191,6 +224,7 @@ function useDeepLink() {
   const campaigns = useCampaign((s) => s.campaigns);
   const loadCampaign = useCampaign((s) => s.loadCampaign);
   const setView = useCampaign((s) => s.setView);
+  const setTab = useCampaign((s) => s.setTab);
   const setTour = useCampaign((s) => s.setTour);
   const setIntro = useCampaign((s) => s.setIntro);
   const applied = useRef(false);
@@ -208,6 +242,8 @@ function useDeepLink() {
     const wantIntro = !wantTour && seqParam === null && params.get("intro") !== "0";
 
     if (isViewName(view)) setView(view);
+    const tab = TABS.find((t) => t === params.get("tab"));
+    if (tab) setTab(tab);
     if (wantIntro) setIntro(true);
 
     void loadCampaign(id, { play: wantTour }).then(() => {
@@ -227,12 +263,13 @@ function useDeepLink() {
       }
       if (wantTour) setTour(true);
     });
-  }, [sourceStatus, campaigns, params, loadCampaign, setView, setTour, setIntro]);
+  }, [sourceStatus, campaigns, params, loadCampaign, setView, setTab, setTour, setIntro]);
 
   // keep the address bar shareable while paused
   const campaignId = useCampaign((s) => s.campaignId);
   const cursor = useCampaign((s) => s.cursor);
   const view = useCampaign((s) => s.view);
+  const tab = useCampaign((s) => s.tab);
   const playing = useCampaign((s) => s.playing);
   const events = useCampaign((s) => s.events);
   const intro = useCampaign((s) => s.intro);
@@ -244,10 +281,11 @@ function useDeepLink() {
     const next = new URLSearchParams(window.location.search);
     next.set("campaign", campaignId);
     next.set("view", view);
+    next.set("tab", tab);
     if (cursor > 0 && events[cursor - 1]) next.set("seq", String(events[cursor - 1].seq));
     else next.delete("seq");
     window.history.replaceState(null, "", `?${next.toString()}`);
-  }, [campaignId, cursor, view, playing, intro, events]);
+  }, [campaignId, cursor, view, tab, playing, intro, events]);
 }
 
 export function AppShell() {
@@ -262,72 +300,43 @@ export function AppShell() {
     return () => disposeCampaignStore();
   }, [init]);
 
+  const settled = useCampaign(
+    (s) =>
+      s.events.length > 0 ||
+      s.loadError !== null ||
+      (s.sourceStatus === "ready" && s.campaigns.length === 0),
+  );
+  const [started, setStarted] = useState(false);
+  if (settled && !started) setStarted(true);
+  if (!started) return <Splash />;
+
   return (
-    <div className="flex h-dvh flex-col bg-ground">
+    <div className="flex min-h-dvh flex-col bg-ground lg:h-dvh">
       <a href="#main" className="skip-link">
         Skip to the campaign
       </a>
       <Header />
+      <Timeline />
 
       {loadError ? (
-        <div
-          role="alert"
-          className="no-print shrink-0 border-b border-refuted/40 bg-refuted/10 px-4 py-2"
-        >
-          <span className="num text-[0.8125rem] text-refuted">{loadError}</span>
-        </div>
+        <p role="alert" className="no-print shrink-0 border-b border-rule px-4 py-2 text-[0.875rem] text-refuted sm:px-6">
+          {loadError}. Reload the page, or pick another campaign.
+        </p>
       ) : null}
 
-      <main
-        id="main"
-        tabIndex={-1}
-        className="instrument-grid min-h-0 flex-1 overflow-y-auto overflow-x-clip p-2.5 focus:outline-none"
-      >
+      <main id="main" tabIndex={-1} className="flex min-h-0 flex-1 focus:outline-none">
         <div
           id="dashboard"
-          className="mx-auto flex min-h-full max-w-[1800px] flex-col gap-2.5"
+          className="grid min-h-0 w-full min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]"
         >
-          <Timeline />
-          <AgentLoop />
-
-          {/* One column on a phone, two from `lg`, three from `xl`. The viewer
-              column drops under the other two at `lg` and lays its own panels
-              out side by side so it does not become one very long strip. */}
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,21.5rem)_minmax(0,1.15fr)_minmax(0,1fr)]">
-            {/* left rail: intake, cost. On a phone it follows the board, so the
-                first screen is the hypothesis rather than the intake form. */}
-            <div className="order-2 flex min-h-0 min-w-0 flex-col gap-2.5 lg:order-none">
-              <GoalPanel />
-              <LedgerPanel />
-            </div>
-
-            {/* centre: the money shot, then the evidence under it */}
-            <div className="order-1 flex min-h-0 min-w-0 flex-col gap-2.5 lg:order-none">
-              <div className="flex min-h-[16rem] flex-col xl:max-h-[52vh] [&>section]:flex-1">
-                <HypothesisBoard />
-              </div>
-              <div className="flex min-h-[12rem] flex-col xl:max-h-[36vh] [&>section]:flex-1">
-                <MeasurementsTable />
-              </div>
-              <ProposalPanel />
-            </div>
-
-            {/* right: what it is thinking and what it is looking at */}
-            <div className="order-3 grid min-h-0 min-w-0 grid-cols-1 content-start gap-2.5 lg:order-none lg:col-span-2 lg:grid-cols-2 xl:col-span-1 xl:flex xl:flex-col">
-              {/* the structure is the most striking thing on screen, so it gets room */}
-              <div className="h-[clamp(22rem,52vh,34rem)] shrink-0 lg:row-span-2 lg:h-auto lg:min-h-[30rem] xl:h-[clamp(22rem,52vh,34rem)] xl:min-h-0">
-                {/* the landing card runs its own viewer; one WebGL context at a time */}
-                {intro ? null : (
-                  <ErrorBoundary label="viewer-host">
-                    <Viewer />
-                  </ErrorBoundary>
-                )}
-              </div>
-              <ParetoPanel />
-              <div className="flex min-h-[18rem] flex-1 flex-col [&>section]:flex-1">
-                <Notebook />
-              </div>
-            </div>
+          <ReadingPane />
+          <div className="order-first h-[42vh] min-w-0 border-b border-rule lg:order-none lg:h-auto lg:border-b-0">
+            {/* the landing card runs its own viewer; one WebGL context at a time */}
+            {intro ? null : (
+              <ErrorBoundary label="viewer-host">
+                <Viewer />
+              </ErrorBoundary>
+            )}
           </div>
         </div>
       </main>
